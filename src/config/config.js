@@ -7,5 +7,5 @@ export default {
   locale: process.env.LOCALE ?? "utc",
   mode: process.env.MODE ?? "development",
   mailName: process.env.MAIL_NAME ?? "",
-  mailPassword: process.MAIL_PASSWORD ?? "",
+  mailPassword: process.env.MAIL_PASSWORD ?? "",
 };

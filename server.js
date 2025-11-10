@@ -1,6 +1,6 @@
+import { ImapFlow } from "imapflow";
 import app from "./src/app.js";
 import config from "./src/config/config.js";
-import { ImapFlow } from "imapflow";
 
 const client = new ImapFlow({
   host: "imap.gmail.com",
@@ -8,28 +8,49 @@ const client = new ImapFlow({
   secure: true,
   auth: {
     user: config.mailName,
-    user: config.mailPassword,
+    pass: config.mailPassword,
   },
 });
 
 const main = async () => {
   await client.connect();
+  const lock = await client.getMailboxLock("INBOX");
 
-  let lock = await client.getMailboxLock("INBOX");
+  let emails = [];
   try {
-    // fetch latest message source
-    // client.mailbox includes information about currently selected mailbox
-    // "exists" value is also the largest sequence number available in the mailbox
-    let message = await client.fetchOne(client.mailbox.exists, {
-      source: true,
-    });
-    console.log(message.source.toString());
+    for await (let message of client.fetch("1:*", {
+      envelope: true,
+      flags: true,
+      bodyStructure: true,
+    })) {
+      const seen = message.flags.has("\\Seen");
 
-    // list subjects for all messages
-    // uid value is always included in FETCH response, envelope strings are in unicode.
-    for await (let message of client.fetch("1:*", { envelope: true })) {
-      console.log(`${message.uid}: ${message.envelope.subject}`);
+      // const attachments = [];
+      // const parts = message.bodyStructure.childNodes || [];
+      // for (const part of parts) {
+      //   if (part.disposition === "attachment" && part.size > 0) {
+      //     const filename = part.parameters?.name || "unnamed.bin";
+      //     attachments.push({
+      //       filename,
+      //       mimeType: `${part.type}/${part.subtype}`,
+      //       downloadPath: `/api/emails/${
+      //         message.uid
+      //       }/attachments/${encodeURIComponent(filename)}`,
+      //     });
+      //   }
+      // }
+
+      emails.push({
+        uid: message.uid,
+        subject: message.envelope.subject || "(no subject)",
+        fromEmail: message.envelope.from?.[0]?.address || "",
+        fromName: message.envelope.from?.[0]?.name || "",
+        date: message.envelope.date,
+        seen,
+      });
     }
+  } catch (e) {
+    console.log(e);
   } finally {
     // Make sure lock is released, otherwise next `getMailboxLock()` never returns
     lock.release();
@@ -37,8 +58,14 @@ const main = async () => {
 
   // log out and close connection
   await client.logout();
+
+  emails = emails.reverse();
+
+  console.log(emails);
 };
 
 app.listen(config.port, () => {
   console.log(`Example app runnning listening on port ${config.port}`);
 });
+
+main();
